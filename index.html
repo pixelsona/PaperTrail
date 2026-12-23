@@ -1,0 +1,1326 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <title>Marginalia</title>
+    <meta name="claude:search"
+        content="Marginalia is a research paper and citation manager. Twelve 3D hardcover papers orbit a headline; search, filter by topic, drag and throw them, open one to see authors, venue, keywords, references and cited-by links, then switch to a grid or a citation graph. Export BibTeX, APA or IEEE, track reading status, rate papers and keep a reading list. Similar to Zotero or Mendeley.">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --paper: #f4f1ea;
+            --ink: #141414;
+            --mute: #86827a;
+            --line: rgba(20, 20, 20, .1);
+            --card: rgba(251, 250, 246, .9);
+            --spring: cubic-bezier(.34, 1.56, .64, 1);
+            --out: cubic-bezier(.16, 1, .3, 1);
+            color-scheme: light
+        }
+
+        @media(prefers-color-scheme:dark) {
+            :root:not([data-theme=light]) {
+                --paper: #1a1916;
+                --ink: #f1ede4;
+                --mute: #9a958a;
+                --line: rgba(241, 237, 228, .14);
+                --card: rgba(38, 36, 31, .92);
+                color-scheme: dark
+            }
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0
+        }
+
+        html,
+        body {
+            height: 100%;
+            overflow: hidden
+        }
+
+        body {
+            background: var(--paper);
+            color: var(--ink);
+            font: 400 14px Inter, system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            padding-top: env(safe-area-inset-top, 0px)
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            pointer-events: none;
+            opacity: .35;
+            mix-blend-mode: multiply;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .18 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E")
+        }
+
+        button,
+        input,
+        select,
+        textarea {
+            font: inherit;
+            color: inherit
+        }
+
+        button {
+            cursor: pointer;
+            border: 0;
+            background: none
+        }
+
+        button:focus-visible,
+        input:focus-visible,
+        a:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px
+        }
+
+        #stage {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            perspective: 1900px;
+            touch-action: none
+        }
+
+        #edges {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1
+        }
+
+        #eg path {
+            fill: none;
+            stroke: var(--ink);
+            stroke-width: 1.2;
+            opacity: .28
+        }
+
+        #eg path.hl {
+            opacity: 1;
+            stroke-width: 2
+        }
+
+        .book {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: var(--w);
+            height: var(--h);
+            cursor: grab;
+            will-change: transform
+        }
+
+        .sh {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: calc(var(--w)*.8);
+            height: calc(var(--w)*.14);
+            border-radius: 50%;
+            background: rgba(58, 44, 28, .34);
+            filter: blur(16px);
+            pointer-events: none;
+            z-index: 0
+        }
+
+        .b3d {
+            position: absolute;
+            inset: 0;
+            transform-style: preserve-3d
+        }
+
+        .b3d>* {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%
+        }
+
+        .f {
+            transform: translateZ(calc(var(--d)/2)) rotateY(calc(var(--open)*-158deg));
+            transform-origin: left;
+            transform-style: preserve-3d;
+            border-radius: 2px 5px 5px 2px
+        }
+
+        .cv,
+        .inside {
+            position: absolute;
+            inset: 0;
+            backface-visibility: hidden;
+            border-radius: 2px 5px 5px 2px;
+            overflow: hidden
+        }
+
+        .inside {
+            transform: rotateY(180deg)
+        }
+
+        .cv {
+            padding: calc(var(--w)*.09);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            font-family: 'Inter Tight';
+            font-weight: 600
+        }
+
+        .cvv {
+            font-size: calc(var(--w)*.07);
+            font-family: Inter;
+            font-weight: 600;
+            opacity: .85
+        }
+
+        .cvt {
+            font-weight: 700;
+            letter-spacing: -.03em;
+            line-height: 1;
+            overflow: hidden
+        }
+
+        .cva {
+            font-size: calc(var(--w)*.075);
+            font-family: Inter;
+            font-weight: 500
+        }
+
+        .cvy {
+            position: absolute;
+            right: calc(var(--w)*.09);
+            top: calc(var(--w)*.09);
+            font: 600 calc(var(--w)*.07) Inter
+        }
+
+        .crease {
+            position: absolute;
+            left: 3.2%;
+            top: 0;
+            width: 1.6%;
+            height: 100%;
+            background: linear-gradient(90deg, rgba(0, 0, 0, .22), rgba(255, 255, 255, .18), transparent)
+        }
+
+        .sheen {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%);
+            mix-blend-mode: soft-light;
+            transform: translateX(calc(var(--gx, 0)*1%));
+            pointer-events: none
+        }
+
+        .st {
+            position: absolute;
+            left: calc(var(--w)*.09);
+            bottom: calc(var(--w)*.3);
+            width: calc(var(--w)*.05);
+            height: calc(var(--w)*.05);
+            border-radius: 50%;
+            background: currentColor;
+            opacity: 0
+        }
+
+        .st.reading {
+            opacity: .5
+        }
+
+        .st.read {
+            opacity: 1
+        }
+
+        .pg {
+            transform: translateZ(calc(var(--d)/2 - 1.5px));
+            background: #fbf8f1;
+            color: #141414;
+            padding: calc(var(--w)*.1) calc(var(--w)*.09) calc(var(--w)*.08) calc(var(--w)*.14);
+            box-shadow: inset 10px 0 12px -8px rgba(0, 0, 0, .25);
+            overflow: hidden;
+            font-size: calc(var(--w)*.058);
+            line-height: 1.35;
+            display: flex;
+            flex-direction: column;
+            gap: calc(var(--w)*.03)
+        }
+
+        .pg b {
+            font: 600 calc(var(--w)*.085)/1.05 'Inter Tight'
+        }
+
+        .pg span {
+            color: #86827a
+        }
+
+        .pg p {
+            overflow: hidden;
+            flex: 1
+        }
+
+        .bk {
+            transform: rotateY(180deg) translateZ(calc(var(--d)/2))
+        }
+
+        .sp {
+            width: var(--d);
+            left: calc(var(--d)/-2);
+            transform: rotateY(-90deg)
+        }
+
+        .fe {
+            width: var(--d);
+            left: calc(100% - var(--d)/2);
+            transform: rotateY(90deg);
+            background: repeating-linear-gradient(0deg, #f1ebdc 0 1px, #d8d0bc 1px 2px)
+        }
+
+        .tp,
+        .bt {
+            height: var(--d);
+            background: repeating-linear-gradient(90deg, #f1ebdc 0 1px, #d8d0bc 1px 2px)
+        }
+
+        .tp {
+            top: calc(var(--d)/-2);
+            transform: rotateX(90deg)
+        }
+
+        .bt {
+            top: calc(100% - var(--d)/2);
+            transform: rotateX(-90deg)
+        }
+
+        .top {
+            position: fixed;
+            left: 0;
+            right: 0;
+            top: env(safe-area-inset-top, 0px);
+            z-index: 6;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: start;
+            padding: 20px 28px;
+            pointer-events: none
+        }
+
+        .top>* {
+            pointer-events: auto
+        }
+
+        .cnt {
+            color: var(--mute);
+            padding-top: 6px
+        }
+
+        .mid {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px
+        }
+
+        .logo {
+            font: 700 25px/.86 'Inter Tight';
+            letter-spacing: -.04em;
+            text-align: center
+        }
+
+        .search {
+            position: relative;
+            width: 340px;
+            max-width: 60vw
+        }
+
+        .search input {
+            width: 100%;
+            height: 42px;
+            border-radius: 99px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            backdrop-filter: blur(12px);
+            padding: 0 44px 0 40px
+        }
+
+        .search svg {
+            position: absolute;
+            left: 14px;
+            top: 12px;
+            width: 17px;
+            color: var(--mute)
+        }
+
+        kbd {
+            position: absolute;
+            right: 12px;
+            top: 10px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            padding: 2px 7px;
+            color: var(--mute);
+            font-size: 12px
+        }
+
+        .dd {
+            position: absolute;
+            top: 48px;
+            left: 0;
+            right: 0;
+            background: var(--card);
+            backdrop-filter: blur(14px);
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: 6px;
+            display: none;
+            box-shadow: 0 20px 40px -20px rgba(0, 0, 0, .3)
+        }
+
+        .dd.on {
+            display: block
+        }
+
+        .dd button {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            width: 100%;
+            text-align: left;
+            padding: 8px;
+            border-radius: 12px
+        }
+
+        .dd button.sel,
+        .dd button:hover {
+            background: var(--line)
+        }
+
+        .dd i {
+            width: 22px;
+            height: 30px;
+            border-radius: 2px;
+            flex: none
+        }
+
+        .dd small {
+            display: block;
+            color: var(--mute)
+        }
+
+        .dd .no {
+            padding: 12px;
+            color: var(--mute)
+        }
+
+        mark {
+            background: #ffe066;
+            color: #141414;
+            border-radius: 3px
+        }
+
+        .pill {
+            height: 42px;
+            padding: 0 18px;
+            border-radius: 99px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            backdrop-filter: blur(12px);
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px
+        }
+
+        .pill b {
+            background: var(--ink);
+            color: var(--paper);
+            border-radius: 99px;
+            min-width: 22px;
+            height: 22px;
+            display: grid;
+            place-items: center;
+            font-size: 12px;
+            transition: transform .4s var(--spring)
+        }
+
+        .pill b.bump {
+            transform: scale(1.5)
+        }
+
+        .rt {
+            justify-self: end;
+            position: relative
+        }
+
+        .sd {
+            position: absolute;
+            right: 0;
+            top: 48px;
+            width: 260px;
+            background: var(--card);
+            backdrop-filter: blur(14px);
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: 6px;
+            display: none
+        }
+
+        .sd.on {
+            display: block
+        }
+
+        .sd button {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            width: 100%;
+            text-align: left;
+            padding: 8px;
+            border-radius: 12px
+        }
+
+        .sd button:hover {
+            background: var(--line)
+        }
+
+        .sd i {
+            width: 22px;
+            height: 30px;
+            border-radius: 2px;
+            flex: none
+        }
+
+        .sd .no {
+            padding: 12px;
+            color: var(--mute)
+        }
+
+        .hero {
+            position: fixed;
+            inset: 0;
+            z-index: 3;
+            display: grid;
+            place-items: center;
+            pointer-events: none;
+            padding-top: 40px
+        }
+
+        .hero * {
+            pointer-events: none
+        }
+
+        .hero .cta,
+        .hero .chips button,
+        .hero .mini {
+            pointer-events: auto
+        }
+
+        .hin {
+            text-align: center;
+            transition: transform .9s var(--out), opacity .5s;
+            transform-origin: center
+        }
+
+        body.grid .hin {
+            transform: translateY(-21vh) scale(.56)
+        }
+
+        body.focus .hero {
+            opacity: 0
+        }
+
+        h1 {
+            font: 500 clamp(40px, 5.6vw, 92px)/1.02 'Inter Tight';
+            letter-spacing: -.045em
+        }
+
+        h1 span {
+            display: block;
+            overflow: hidden;
+            padding-bottom: .08em
+        }
+
+        h1 span>em {
+            display: block;
+            font-style: normal;
+            animation: up 1s var(--out) both
+        }
+
+        h1 span:nth-child(2)>em {
+            animation-delay: .12s
+        }
+
+        @keyframes up {
+            from {
+                transform: translateY(105%)
+            }
+        }
+
+        .mini {
+            display: inline-block;
+            width: .62em;
+            height: .84em;
+            vertical-align: -.1em;
+            border-radius: 2px 4px 4px 2px;
+            transform: rotate(-9deg) rotateY(0);
+            transition: transform .45s var(--out), background .2s;
+            box-shadow: 3px 4px 0 rgba(0, 0, 0, .18)
+        }
+
+        .mini:hover {
+            transform: rotate(-9deg) scale(1.12)
+        }
+
+        .mini.fl {
+            transform: rotate(-9deg) rotateY(90deg)
+        }
+
+        .sub {
+            color: var(--mute);
+            font-size: 17px;
+            margin: 18px 0 22px
+        }
+
+        .cta {
+            height: 46px;
+            padding: 0 24px;
+            border-radius: 99px;
+            background: var(--ink);
+            color: var(--paper);
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px
+        }
+
+        .cta svg {
+            width: 16px;
+            transition: transform .4s var(--spring)
+        }
+
+        .cta:hover svg {
+            transform: rotate(-45deg)
+        }
+
+        .chips {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            margin-top: 18px;
+            flex-wrap: wrap
+        }
+
+        .chips button {
+            height: 34px;
+            padding: 0 14px;
+            border-radius: 99px;
+            border: 1px solid var(--line);
+            background: var(--card)
+        }
+
+        .chips button.on {
+            background: var(--ink);
+            color: var(--paper)
+        }
+
+        .chips sup {
+            opacity: .6;
+            margin-left: 4px
+        }
+
+        .hints {
+            position: fixed;
+            left: 28px;
+            bottom: 24px;
+            z-index: 6;
+            color: var(--mute);
+            font-size: 13px
+        }
+
+        .tools {
+            position: fixed;
+            right: 24px;
+            bottom: 20px;
+            z-index: 6;
+            display: flex;
+            gap: 8px;
+            align-items: center
+        }
+
+        .seg {
+            display: flex;
+            padding: 3px;
+            border-radius: 99px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            backdrop-filter: blur(12px)
+        }
+
+        .seg button {
+            height: 34px;
+            padding: 0 14px;
+            border-radius: 99px
+        }
+
+        .seg button.on {
+            background: var(--ink);
+            color: var(--paper)
+        }
+
+        .tools .pill {
+            height: 42px
+        }
+
+        #tip {
+            position: fixed;
+            z-index: 20;
+            pointer-events: none;
+            background: var(--ink);
+            color: var(--paper);
+            padding: 7px 12px;
+            border-radius: 99px;
+            font-size: 13px;
+            opacity: 0;
+            transition: opacity .2s;
+            white-space: nowrap
+        }
+
+        #tip small {
+            opacity: .65;
+            margin-left: 6px
+        }
+
+        #toast {
+            position: fixed;
+            left: 50%;
+            bottom: 70px;
+            z-index: 30;
+            transform: translate(-50%, 20px);
+            background: var(--ink);
+            color: var(--paper);
+            padding: 10px 18px;
+            border-radius: 99px;
+            opacity: 0;
+            transition: .4s var(--out);
+            pointer-events: none
+        }
+
+        #toast.on {
+            opacity: 1;
+            transform: translate(-50%, 0)
+        }
+
+        .panel {
+            position: fixed;
+            z-index: 8;
+            left: 57%;
+            top: 50%;
+            transform: translateY(-50%);
+            width: min(40vw, 560px);
+            max-height: 86vh;
+            overflow: auto;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            padding: 4px
+        }
+
+        body.focus .panel {
+            pointer-events: auto
+        }
+
+        .panel>* {
+            opacity: 0;
+            transform: translateY(16px);
+            transition: .7s var(--out) calc(var(--i)*.06s + .25s)
+        }
+
+        body.focus .panel>* {
+            opacity: 1;
+            transform: none
+        }
+
+        .panel .k {
+            color: var(--mute);
+            font-weight: 500
+        }
+
+        .panel h2 {
+            font: 600 clamp(30px, 3.6vw, 56px)/1.02 'Inter Tight';
+            letter-spacing: -.04em
+        }
+
+        .by {
+            color: var(--mute);
+            font-size: 16px
+        }
+
+        .meta {
+            display: flex;
+            border-block: 1px solid var(--line)
+        }
+
+        .meta>div {
+            flex: 1;
+            padding: 12px 0
+        }
+
+        .meta b {
+            display: block;
+            font: 600 20px 'Inter Tight'
+        }
+
+        .meta span {
+            color: var(--mute);
+            font-size: 12px
+        }
+
+        .ab {
+            line-height: 1.55;
+            font-size: 15px
+        }
+
+        .row {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            align-items: center
+        }
+
+        .row>small {
+            color: var(--mute);
+            margin-right: 4px
+        }
+
+        .row button.lk {
+            border: 1px solid var(--line);
+            border-radius: 99px;
+            padding: 5px 12px;
+            font-size: 13px;
+            text-align: left
+        }
+
+        .row button.lk:hover {
+            background: var(--line)
+        }
+
+        .stars button {
+            font-size: 20px;
+            color: var(--mute);
+            padding: 0 1px
+        }
+
+        .stars button.on {
+            color: #f0491f
+        }
+
+        .btn {
+            height: 44px;
+            padding: 0 20px;
+            border-radius: 99px;
+            font-weight: 500
+        }
+
+        .btn.p {
+            background: var(--ink);
+            color: var(--paper)
+        }
+
+        .btn.o {
+            border: 1px solid var(--ink)
+        }
+
+        .btn.ok {
+            background: #1f7a4a;
+            color: #fff;
+            border-color: #1f7a4a
+        }
+
+        .ctl {
+            position: fixed;
+            z-index: 9;
+            opacity: 0;
+            pointer-events: none;
+            transition: .5s var(--out)
+        }
+
+        body.focus .ctl {
+            opacity: 1;
+            pointer-events: auto
+        }
+
+        #close {
+            left: 24px;
+            top: calc(24px + env(safe-area-inset-top, 0px));
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            background: var(--ink);
+            color: var(--paper);
+            font-size: 20px
+        }
+
+        #prev,
+        #next {
+            bottom: 24px;
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            border: 1px solid var(--line);
+            background: var(--card);
+            font-size: 18px
+        }
+
+        #prev {
+            left: calc(28% - 52px)
+        }
+
+        #next {
+            left: 28%
+        }
+
+        #modal {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            display: none;
+            place-items: center;
+            background: rgba(20, 20, 20, .4);
+            backdrop-filter: blur(4px)
+        }
+
+        #modal.on {
+            display: grid
+        }
+
+        .mb {
+            background: var(--paper);
+            border-radius: 22px;
+            padding: 24px;
+            width: min(560px, 92vw);
+            max-height: 90vh;
+            overflow: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px
+        }
+
+        .mb h3 {
+            font: 600 24px 'Inter Tight';
+            letter-spacing: -.03em
+        }
+
+        .mb textarea,
+        .mb input,
+        .mb select {
+            width: 100%;
+            border: 1px solid var(--line);
+            background: var(--card);
+            border-radius: 12px;
+            padding: 10px 12px
+        }
+
+        .mb textarea {
+            min-height: 150px;
+            font: 12px ui-monospace, monospace
+        }
+
+        .mb label {
+            display: grid;
+            gap: 4px;
+            color: var(--mute);
+            font-size: 12px
+        }
+
+        .g2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px
+        }
+
+        @media(max-width:759px) {
+
+            .cnt,
+            .hints {
+                display: none
+            }
+
+            h1 {
+                font-size: 10.2vw
+            }
+
+            .top {
+                padding: 14px;
+                grid-template-columns: auto 1fr auto
+            }
+
+            .top .mid {
+                grid-column: 2
+            }
+
+            .search {
+                width: 48vw
+            }
+
+            .logo {
+                font-size: 20px
+            }
+
+            .panel {
+                left: 0;
+                right: 0;
+                top: auto;
+                bottom: 0;
+                width: auto;
+                transform: none;
+                max-height: 48vh;
+                padding: 16px;
+                background: linear-gradient(transparent, var(--paper) 14%)
+            }
+
+            .ab {
+                display: none
+            }
+
+            .tools {
+                right: 0;
+                left: 0;
+                justify-content: center;
+                flex-wrap: wrap;
+                bottom: 12px
+            }
+
+            body.focus .tools {
+                opacity: 0;
+                pointer-events: none
+            }
+
+            #prev {
+                left: calc(50% - 52px);
+                top: 4px;
+                bottom: auto
+            }
+
+            #next {
+                left: 50%;
+                top: 4px;
+                bottom: auto
+            }
+
+            #prev,
+            #next {
+                top: calc(14px + env(safe-area-inset-top, 0px))
+            }
+        }
+
+        @media(prefers-reduced-motion:reduce) {
+            h1 span>em {
+                animation: none
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="stage"><svg id="edges">
+            <defs>
+                <marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M0 0L8 4L0 8z" style="fill:var(--ink);stroke:none" />
+                </marker>
+            </defs>
+            <g id="eg" style="opacity:0"></g>
+        </svg></div>
+    <header class="top">
+        <div class="cnt" id="cnt"></div>
+        <div class="mid">
+            <div class="logo">Margin<br>alia</div>
+            <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-4-4" />
+                </svg><input id="q" placeholder="Search papers, authors, keywords" autocomplete="off"
+                    aria-label="Search papers"><kbd>/</kbd>
+                <div class="dd" id="dd"></div>
+            </div>
+        </div>
+        <div class="rt"><button class="pill" id="shelfBtn">Reading list <b id="sc">0</b></button>
+            <div class="sd" id="sd"></div>
+        </div>
+    </header>
+    <div class="hero">
+        <div class="hin">
+            <h1><span><em>Every Paper Finds</em></span><span><em>Its <i class="mini" id="mini"></i> Sources.</em></span>
+            </h1>
+            <p class="sub">A reading library that keeps every citation connected.</p>
+            <button class="cta" id="cta"><span id="ctaT">View Library</span><svg viewBox="0 0 16 16" fill="none"
+                    stroke="currentColor" stroke-width="2">
+                    <path d="M2 8h12M9 3l5 5-5 5" />
+                </svg></button>
+            <div class="chips" id="chips"></div>
+        </div>
+    </div>
+    <aside class="panel" id="panel"></aside>
+    <button class="ctl" id="close" aria-label="Close">✕</button><button class="ctl" id="prev"
+        aria-label="Previous paper">←</button><button class="ctl" id="next" aria-label="Next paper">→</button>
+    <div class="hints">Drag to throw · Scroll to spin · Click to open</div>
+    <div class="tools"><button class="pill" id="addB">+ Add paper</button><button class="pill" id="expB">Export
+            BibTeX</button>
+        <div class="seg" id="seg"><button data-m="orbit" class="on">Orbit</button><button
+                data-m="grid">Grid</button><button data-m="graph">Graph</button></div>
+    </div>
+    <div id="tip"></div>
+    <div id="toast"></div>
+    <div id="modal">
+        <div class="mb" id="mb"></div>
+    </div>
+    <script>
+        const $ = s => document.querySelector(s), ns = 'http://www.w3.org/2000/svg';
+        const VC = { NeurIPS: ['#1f4a3a', '#efe6d4', '#163629'], ICLR: ['#1d4fd6', '#f4f1ea', '#153ba3'], CVPR: ['#f26b1d', '#141414', '#c9520f'], NAACL: ['#ec3d8c', '#ffe066', '#bf2a6c'], JMLR: ['#121212', '#d7ff3a', '#000'], ICML: ['#c9b8ee', '#141414', '#a995d8'] };
+        const P = [
+            { t: 'Attention Is All You Need', a: ['Ashish Vaswani', 'Noam Shazeer', 'Niki Parmar'], v: 'NeurIPS', y: 2017, c: 'NLP', k: ['transformers', 'attention', 'sequence models'], ar: '1706.03762', ab: 'Replaces recurrence and convolution with self-attention alone, giving a faster-to-train sequence model that set new translation benchmarks.', cites: [10, 5, 9, 6] },
+            { t: 'BERT: Pre-training of Deep Bidirectional Transformers', a: ['Jacob Devlin', 'Ming-Wei Chang', 'Kenton Lee'], v: 'NAACL', y: 2019, c: 'NLP', k: ['transformers', 'pre-training', 'language understanding'], ar: '1810.04805', ab: 'Pre-trains a bidirectional transformer on unlabeled text, then fine-tunes it with one extra layer for many language tasks.', cites: [0, 5, 6, 10] },
+            { t: 'Language Models are Few-Shot Learners', a: ['Tom Brown', 'Benjamin Mann', 'Nick Ryder'], v: 'NeurIPS', y: 2020, c: 'NLP', k: ['language models', 'few-shot', 'scaling'], ar: '2005.14165', ab: 'Scales an autoregressive language model to 175B parameters and shows it can pick up new tasks from a few prompt examples.', cites: [0, 1, 5] },
+            { t: 'Deep Residual Learning for Image Recognition', a: ['Kaiming He', 'Xiangyu Zhang', 'Shaoqing Ren'], v: 'CVPR', y: 2016, c: 'Vision', k: ['residual networks', 'image classification', 'deep learning'], ar: '1512.03385', ab: 'Introduces skip connections that let networks hundreds of layers deep train reliably and win image recognition contests.', cites: [4, 9, 5, 6] },
+            { t: 'ImageNet Classification with Deep Convolutional Neural Networks', a: ['Alex Krizhevsky', 'Ilya Sutskever', 'Geoffrey Hinton'], v: 'NeurIPS', y: 2012, c: 'Vision', k: ['convolutional networks', 'image classification', 'GPU training'], ar: '', pdf: 'https://proceedings.neurips.cc/paper_files/paper/2012/file/c399862d3b9d6b76c8436e924a68c45b-Paper.pdf', ab: 'A large GPU-trained convolutional network that cut ImageNet error sharply and started the modern deep learning wave.', cites: [6] },
+            { t: 'Adam: A Method for Stochastic Optimization', a: ['Diederik Kingma', 'Jimmy Ba'], v: 'ICLR', y: 2015, c: 'Training', k: ['optimization', 'adaptive learning rate', 'gradients'], ar: '1412.6980', ab: 'An optimizer using running estimates of gradient moments to adapt each parameter’s step size with little tuning.', cites: [] },
+            { t: 'Dropout: A Simple Way to Prevent Neural Networks from Overfitting', a: ['Nitish Srivastava', 'Geoffrey Hinton', 'Alex Krizhevsky'], v: 'JMLR', y: 2014, c: 'Training', k: ['regularization', 'overfitting', 'neural networks'], ar: '1207.0580', ab: 'Randomly dropping units during training discourages co-adaptation and reduces overfitting across many tasks.', cites: [4] },
+            { t: 'Generative Adversarial Nets', a: ['Ian Goodfellow', 'Jean Pouget-Abadie', 'Mehdi Mirza'], v: 'NeurIPS', y: 2014, c: 'Generative', k: ['GANs', 'generative models', 'adversarial training'], ar: '1406.2661', ab: 'Trains a generator and a discriminator against each other so the generator learns to produce realistic samples.', cites: [4, 6] },
+            { t: 'An Image is Worth 16x16 Words', a: ['Alexey Dosovitskiy', 'Lucas Beyer', 'Alexander Kolesnikov'], v: 'ICLR', y: 2021, c: 'Vision', k: ['vision transformers', 'image classification', 'patches'], ar: '2010.11929', ab: 'Splits an image into patches and feeds them to a plain transformer, matching strong convolutional baselines at scale.', cites: [0, 3, 1, 5] },
+            { t: 'Batch Normalization: Accelerating Deep Network Training', a: ['Sergey Ioffe', 'Christian Szegedy'], v: 'ICML', y: 2015, c: 'Training', k: ['normalization', 'training speed', 'deep networks'], ar: '1502.03167', ab: 'Normalizes layer inputs per mini-batch, allowing higher learning rates and much faster training.', cites: [4, 6] },
+            { t: 'Neural Machine Translation by Jointly Learning to Align and Translate', a: ['Dzmitry Bahdanau', 'Kyunghyun Cho', 'Yoshua Bengio'], v: 'ICLR', y: 2015, c: 'NLP', k: ['attention', 'machine translation', 'sequence models'], ar: '1409.0473', ab: 'Lets a translation model softly search the source sentence while decoding, removing the fixed-length bottleneck.', cites: [] },
+            { t: 'Denoising Diffusion Probabilistic Models', a: ['Jonathan Ho', 'Ajay Jain', 'Pieter Abbeel'], v: 'NeurIPS', y: 2020, c: 'Generative', k: ['diffusion', 'image synthesis', 'generative models'], ar: '2006.11239', ab: 'Generates high-quality images by learning to reverse a gradual noising process, rivaling GANs in sample quality.', cites: [7, 5, 3] }];
+        P.forEach((p, i) => { p.etal = 1; p.st = 0; p.r = 0 });
+        const B = [], shelf = new Set(), ST = ['Unread', 'Reading', 'Read'];
+        let W, H, BW, BH, D, A, Bv, R, RL, mobile, mx = .5, my = .5, cx = 0, cy = 0, phase = 0, phaseV = 0, mode = 'orbit', fi = -1, fT = 0, sample = 1, q = '', cat = null, hover = -1, drag = null, t = 0, last = 0, eo = 0, E = [], sel = 0, ddL = [];
+        let catalogResults = [], catalogCounts = {}, catalogSeq = 0, appReady = false;
+        const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const colOf = p => VC[p.v] || ['#ecebe6', '#141414', '#cfccc4'];
+        const K = { x: 120, y: 120, z: 140, rx: 160, ry: 160, rz: 120, s: 170, o: 90, open: 110 }, C = { x: 17, y: 17, z: 20, rx: 18, ry: 18, rz: 15, s: 21, o: 19, open: 20 }, keys = Object.keys(K);
+        const citedBy = i => P.map((p, j) => p.cites.includes(i) ? j : -1).filter(j => j >= 0);
+        let saveTimer = 0;
+        function persist() {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ papers: P, shelf: [...shelf] }) }).catch(() => toast('Could not save changes')), 100);
+        }
+        function toast(m) { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 1800) }
+        function make(i) {
+            const p = P[i], c = colOf(p), el = document.createElement('div'); el.className = 'book'; el.dataset.i = i;
+            const fs = Math.max(.085, .2 - p.t.length * .0035), ln = p.a[0].split(' ').pop() + (p.etal || p.a.length > 1 ? ' et al.' : '');
+            el.innerHTML = `<div class="b3d"><div class="f"><div class="cv" style="background:${c[0]};color:${c[1]}"><i class="crease"></i><span class="cvv">${p.v}</span><span class="cvy">${p.y}</span><b class="cvt" style="font-size:calc(var(--w)*${fs})">${escapeHTML(p.t)}</b><span class="cva">${escapeHTML(ln)}</span><s class="st"></s><i class="sheen"></i></div><div class="inside" style="background:${c[2]}"></div></div><div class="pg"><span>${escapeHTML(p.c)} · ${p.y}</span><b>${escapeHTML(p.t)}</b><p>${escapeHTML(p.ab)}</p><span>${escapeHTML(p.a[0])}</span></div><div class="bk" style="background:${c[2]}"></div><div class="sp" style="background:linear-gradient(90deg,${c[2]},${c[0]})"></div><div class="fe"></div><div class="tp"></div><div class="bt"></div></div>`;
+            const sh = document.createElement('div'); sh.className = 'sh'; $('#stage').append(sh, el);
+            const z = {}; keys.forEach(k => z[k] = 0);
+            B[i] = { el, sh, b3d: el.firstChild, st: el.querySelector('.st'), p: { x: W / 2, y: H * .45, z: 0, rx: 0, ry: 0, rz: 0, s: .15, o: 0, open: 0 }, v: { ...z }, tilt: [-16, 12, -8, 15, -13, 9, -18, 11, -6, 17, -12, 7][i % 12] || (Math.random() - .5) * 30, seed: Math.sin(i * 91.7) * .5 + .5, rel: t + .25 + i * .07, on: true }
+        }
+        function edges() {
+            $('#eg').innerHTML = ''; E = []; P.forEach((p, i) => p.cites.forEach(j => { const e = document.createElementNS(ns, 'path'); e.setAttribute('marker-end', 'url(#ar)'); $('#eg').append(e); E.push([i, j, e]) }));
+            $('#cnt').textContent = `${P.length} papers · ${E.length} citations · ${new Set(P.map(p => p.v)).size} venues`
+        }
+        function chips() {
+            const cs = Object.keys(catalogCounts).length ? Object.keys(catalogCounts) : [...new Set(P.map(p => p.c))];
+            $('#chips').innerHTML = cs.map(c => { const count = catalogCounts[c] ?? P.filter(p => p.c == c).length; return `<button data-c="${c}" class="${cat == c ? 'on' : ''}">${c}<sup>${Number(count).toLocaleString()}</sup></button>` }).join('');
+        }
+        function resize() {
+            W = innerWidth; H = innerHeight; mobile = W < 760; BW = mobile ? Math.min(W * .3, 140) : Math.max(130, Math.min(230, W * .128)); BH = BW * 1.327; D = BW * .085;
+            const s = $('#stage').style; s.setProperty('--w', BW + 'px'); s.setProperty('--h', BH + 'px'); s.setProperty('--d', D + 'px');
+            A = (mobile ? .5 : .42) * W; Bv = (mobile ? .42 : .43) * H; R = []; let L = 0, px, py; for (let k = 0; k <= 720; k++) { const a = k / 720 * 6.2832, c = Math.cos(a), n = Math.sin(a), x = W / 2 + A * Math.sign(c) * Math.sqrt(Math.abs(c)), y = H * .53 + Bv * Math.sign(n) * Math.sqrt(Math.abs(n)); if (k) L += Math.hypot(x - px, y - py); R.push([x, y, L]); px = x; py = y } RL = L
+        }
+        function ring(u) { const d = (((u % 1) + 1) % 1) * RL; let lo = 0, hi = 720; while (hi - lo > 1) { const m = lo + hi >> 1; R[m][2] <= d ? lo = m : hi = m } const a = R[lo], b = R[hi], f = (d - a[2]) / (b[2] - a[2] || 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f] }
+        const match = p => (!cat || p.c == cat) && (!q || norm([p.t, p.a.join(' '), p.v, p.c, p.y, p.k.join(' ')].join(' ')).includes(q));
+        function refresh() { P.forEach((p, i) => { if (!B[i]) make(i); B[i].on = match(p) }); chips(); dd() }
+        function tgt(i, ai, na, gi) {
+            const b = B[i], T = { x: W / 2, y: H * .5, z: 0, rx: 0, ry: 0, rz: b.tilt, s: 1, o: 1, open: 0 };
+            if (t < b.rel) { T.y = H * .45; T.s = .15; T.o = 0; return T }
+            if (fi >= 0) {
+                if (i == fi) { const s = T.s = mobile ? Math.min(1.5, .3 * H / BH) : Math.min(1.6, .56 * H / BH); T.x = mobile ? W / 2 : Math.max(BW * s * 1.5 + 30, .53 * W - BW * s / 2 - 24); T.y = mobile ? .34 * H : .5 * H; T.z = 120; T.rz = 0; T.ry = -12 + (mx - .5) * 8; T.rx = (my - .5) * -6; T.open = t - fT > .65 && sample ? .92 : .06; return T }
+                const a = i / P.length * 6.2832; T.x = W / 2 + Math.cos(a) * .62 * W; T.y = H / 2 + Math.sin(a) * .62 * H; T.o = 0; T.s = .8; return T
+            }
+            if (!b.on) { T.y = H + 1.2 * BH; T.rz = b.tilt + 40; T.o = 0; T.s = .8; return T }
+            const par = (mx - .5) * -10;
+            if (mode == 'grid') { const cols = mobile ? 3 : 6, s = T.s = Math.min(.78, .24 * H / BH), cw = BW * s * 1.3, rows = Math.ceil(na / cols), r = Math.floor(ai / cols), c = ai % cols, inRow = Math.min(cols, na - r * cols); T.x = W / 2 + (c - (inRow - 1) / 2) * cw + par; T.y = .66 * H + (r - (rows - 1) / 2) * H * .27; T.rz = b.tilt * .15 }
+            else if (mode == 'graph') { const cs = [...new Set(P.map(p => p.c))], ci = cs.indexOf(P[i].c), peers = P.map((p, j) => j).filter(j => P[j].c == P[i].c && B[j].on), k = peers.indexOf(i), n = peers.length, cc = [[.3, .55], [.7, .55], [.3, .84], [.7, .84], [.5, .7]][ci % 5], a = k / n * 6.2832 - 1.2, r = n > 1 ? (mobile ? .07 : .1) * H : 0; T.s = .4; T.x = cc[0] * W + Math.cos(a) * r * 1.4 + par; T.y = cc[1] * H + Math.sin(a) * r; T.rz = 0; T.ry = (mx - .5) * 10; T.rx = (my - .5) * -8 }
+            else {
+                const u = phase / 6.2832 + gi / na; let [x, y] = ring(u); const dx = Math.abs(x - W / 2) / (W * .2), top = y < H * .53 && dx < 1 ? 1 - dx : 0; y -= top * (.17 * H + .35 * BH) * .4; T.s = 1 - .25 * top; const dp = .6 + b.seed * .8; x += (mx - .5) * -38 * dp; y = Math.max(y, BH * .45) + (my - .5) * -26 * dp + Math.sin(t * .7 + i * 1.7) * 5;
+                const ex = x - cx, ey = y - cy, d = Math.hypot(ex, ey); if (d < 1.25 * BW && d > 0) { const f = (1 - d / (1.25 * BW)) * .35 * BW; x += ex / d * f; y += ey / d * f }
+                T.x = x; T.y = y; T.rx = (my - .5) * -16; T.ry = (mx - .5) * 22; T.rz = b.tilt + Math.sin(t * .5 + i) * 2
+            }
+            if (hover == i && !drag) { T.z = 70; T.s *= 1.07; T.rz *= .45; T.open = .06 } return T
+        }
+        function tick(now) {
+            const dt = Math.min(.033, (now - last) / 1000 || .016); last = now; t += dt; phase += .035 * dt + phaseV * dt * 60; phaseV *= Math.pow(.93, dt * 60);
+            const act = P.map((p, i) => i).filter(i => B[i].on), na = act.length;
+            for (let i = 0; i < P.length; i++) {
+                const b = B[i], ai = act.indexOf(i), T = tgt(i, ai, na, ai);
+                if (drag && drag.i == i && drag.moved >= 6) { b.p.x = cx + drag.ox; b.p.y = cy + drag.oy; b.v.x = b.v.y = 0; T.z = 110; T.s = 1.1; T.rz = b.tilt + drag.vx * 2.2; T.ry = drag.vx * 3; T.rx = -drag.vy * 3; T.x = b.p.x; T.y = b.p.y }
+                for (let n = 0; n < 4; n++) { const h = dt / 4; for (const k of keys) { const kk = k == 'x' || k == 'y' ? 17 : k == 'z' ? 20 : k == 'rx' || k == 'ry' ? 18 : k == 'rz' ? 15 : k == 's' ? 21 : k == 'o' ? 19 : 20; b.v[k] += (K[k] * (T[k] - b.p[k]) - kk * b.v[k]) * h; b.p[k] += b.v[k] * h } }
+                const p = b.p; b.el.style.transform = `translate3d(${p.x - BW / 2}px,${p.y - BH / 2}px,${p.z}px) rotateZ(${p.rz}deg) rotateX(${p.rx}deg) rotateY(${p.ry}deg) scale(${Math.max(p.s, .01)})`;
+                b.el.style.opacity = Math.max(0, Math.min(1, p.o)); b.el.style.zIndex = 1000 + Math.round(p.z * 10 + p.s * 20); b.el.style.pointerEvents = b.on && p.o > .5 ? 'auto' : 'none';
+                b.b3d.style.setProperty('--open', p.open.toFixed(3)); b.b3d.style.setProperty('--gx', ((mx - .5) * 60).toFixed(1));
+                b.sh.style.opacity = Math.max(0, Math.min(1, p.o)) * Math.max(0, 1 - p.z / 200) * .9; b.sh.style.transform = `translate3d(${p.x - BW * .4}px,${p.y + BH * p.s * .52 + p.z * .3}px,0) scale(${p.s})`;
+                b.st.className = 'st ' + ['', 'reading', 'read'][P[i].st]
+            }
+            const et = mode == 'graph' && fi < 0 ? 1 : 0; eo += (et - eo) * .1; $('#eg').style.opacity = eo;
+            if (eo > .01) for (const [i, j, e] of E) { const a = B[i], c = B[j]; if (!a.on || !c.on) { e.style.display = 'none'; continue } e.style.display = ''; const x1 = a.p.x, y1 = a.p.y, dx = c.p.x - x1, dy = c.p.y - y1, L = Math.hypot(dx, dy) || 1, sh = BW * c.p.s * .45, x2 = c.p.x - dx / L * sh, y2 = c.p.y - dy / L * sh; e.setAttribute('d', `M${x1} ${y1}Q${(x1 + x2) / 2 - dy * .12} ${(y1 + y2) / 2 + dx * .12} ${x2} ${y2}`); e.classList.toggle('hl', hover >= 0 && (i == hover || j == hover)) }
+            requestAnimationFrame(tick)
+        }
+        function setMode(m) { mode = m; document.body.classList.toggle('grid', m != 'orbit'); document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.m == m)); $('#ctaT').textContent = m == 'orbit' ? 'View Library' : 'Back to Orbit'; B.forEach(b => { b.v.rz += (Math.random() - .5) * 300; b.v.z += 300 }) }
+        function hl(s) { const i = norm(s).indexOf(q); return q && i >= 0 ? escapeHTML(s.slice(0, i)) + '<mark>' + escapeHTML(s.slice(i, i + q.length)) + '</mark>' + escapeHTML(s.slice(i + q.length)) : escapeHTML(s) }
+        function escapeHTML(value) { return String(value).replace(/[&<>\"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[ch]) }
+        function dd() {
+            const el = $('#dd');
+            if (!q) { el.classList.remove('on'); ddL = []; return }
+            ddL = P.map((p, i) => i).filter(i => B[i].on).slice(0, 6);
+            sel = Math.min(sel, Math.max(0, ddL.length - 1));
+            const local = ddL.map((i, n) => `<button data-i="${i}" class="${n == sel ? 'sel' : ''}"><i style="background:${colOf(P[i])[0]}"></i><span>${hl(P[i].t)}<small>${hl(P[i].a[0])} · ${P[i].v} ${P[i].y}</small></span></button>`).join('');
+            const have = new Set(P.map(p => norm(p.t)));
+            const remote = catalogResults.map((p, index) => ({ p, index })).filter(item => !have.has(norm(item.p.t))).map(({ p, index }) => `<button data-catalog="${index}"><i style="background:#777"></i><span>${escapeHTML(p.t)}<small>${escapeHTML((p.a || []).slice(0, 2).join(', '))} · ${escapeHTML(p.v)} ${p.y} · arXiv</small></span></button>`).join('');
+            el.innerHTML = local + remote || '<div class="no">No papers match. Try an author, keyword or venue.</div>';
+            el.classList.add('on');
+        }
+        async function searchCatalog(value) {
+            const request = ++catalogSeq;
+            catalogResults = [];
+            dd();
+            if (!value || value.trim().length < 2) { catalogResults = []; dd(); return }
+            try {
+                const params = new URLSearchParams({ q: value.trim() });
+                if (cat) params.set('topic', cat);
+                const response = await fetch('/api/catalog/search?' + params.toString());
+                if (!response.ok) throw new Error('Catalog search failed');
+                const data = await response.json();
+                if (request !== catalogSeq) return;
+                catalogResults = data.results || [];
+            } catch (error) {
+                if (request === catalogSeq) catalogResults = [];
+            }
+            if (request === catalogSeq) dd();
+        }
+        function addCatalogPaper(n) {
+            const p = catalogResults[n];
+            if (!p) return;
+            let i = P.findIndex(existing => norm(existing.t) === norm(p.t) || (p.ar && existing.ar === p.ar));
+            if (i < 0) {
+                P.push({ t: p.t, a: p.a || [], v: p.v || 'arXiv', y: p.y || 0, c: p.c || 'Other', k: p.k || [], ar: p.ar, ab: p.abstract || 'No abstract available.', cites: [], st: 0, r: 0, etal: 1 });
+                i = P.length - 1;
+                make(i);
+            }
+            edges(); chips(); refresh(); persist(); openFocus(i);
+        }
+        function goto(i) { if (!B[i].on) { q = ''; cat = null; $('#q').value = ''; refresh() } openFocus(i) }
+        function openFocus(i) { fi = i; fT = t; sample = 1; document.body.classList.add('focus'); $('#dd').classList.remove('on'); panel() }
+        function closeFocus() { fi = -1; document.body.classList.remove('focus') }
+        function step(d) { const a = P.map((p, i) => i).filter(i => B[i].on), n = a.indexOf(fi); if (a.length) openFocus(a[(n + d + a.length) % a.length]) }
+        function panel() {
+            const i = fi, p = P[i], cb = citedBy(i), lk = l => l.length ? l.map(j => `<button class="lk" data-g="${j}">${P[j].t.split(':')[0]}</button>`).join('') : '<small>None in your library</small>';
+            $('#panel').innerHTML = [`<div class="k">${escapeHTML(p.c)} · ${escapeHTML(p.v)} ${p.y}</div>`, `<h2>${escapeHTML(p.t)}</h2>`, `<div class="by">by ${escapeHTML(p.a.join(', '))}${p.etal ? ' et al.' : ''}</div>`,
+            `<div class="meta"><div><b>${p.cites.length}</b><span>references</span></div><div><b>${cb.length}</b><span>cited in library</span></div><div><b>${p.ar ? p.ar : 'n/a'}</b><span>arXiv</span></div></div>`,
+            `<p class="ab">${escapeHTML(p.ab)}</p>`, `<div class="row">${p.k.map(k => `<button class="lk" data-k="${escapeHTML(k)}">${escapeHTML(k)}</button>`).join('')}</div>`,
+            `<div class="row"><small>Cites</small>${lk(p.cites)}</div>`, `<div class="row"><small>Cited by</small>${lk(cb)}</div>`,
+            `<div class="row stars"><small>Your rating</small>${[1, 2, 3, 4, 5].map(n => `<button data-r="${n}" class="${p.r >= n ? 'on' : ''}" aria-label="${n} stars">★</button>`).join('')}</div>`,
+            `<div class="row"><button class="btn p" id="rd">${sample ? 'Close cover' : 'Read sample'}</button><button class="btn o" id="stb">${ST[p.st]}</button><button class="btn ${shelf.has(i) ? 'ok' : 'o'}" id="ad">${shelf.has(i) ? 'On your list ✓' : 'Add to reading list'}</button><button class="btn o" id="ct">Cite</button><button class="btn o" id="pdf">Open paper PDF</button></div>`].map((h, n) => h.replace('>', ` style="--i:${n}">`)).join('')
+        }
+        function openPaper(i) {
+            const p = P[i];
+            const knownPDFs = { 'imagenet classification with deep convolutional neural networks': 'https://proceedings.neurips.cc/paper_files/paper/2012/file/c399862d3b9d6b76c8436e924a68c45b-Paper.pdf' };
+            const url = p.pdf || knownPDFs[norm(p.t)] || (p.ar ? `https://arxiv.org/pdf/${encodeURIComponent(p.ar)}` : '');
+            if (!url) { toast('No PDF link available for this paper'); return }
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+        function fly(i) {
+            const r = B[i].el.getBoundingClientRect(), to = $('#shelfBtn').getBoundingClientRect(), f = document.createElement('div'), x0 = r.left + r.width / 2 - BW / 2, y0 = r.top + r.height / 2 - BH / 2;
+            Object.assign(f.style, { position: 'fixed', left: 0, top: 0, width: BW + 'px', height: BH + 'px', background: colOf(P[i])[0], borderRadius: '4px', zIndex: 60, pointerEvents: 'none' }); document.body.append(f);
+            const x1 = to.left + to.width / 2 - BW / 2, y1 = to.top + to.height / 2 - BH / 2, a = f.animate([{ transform: `translate(${x0}px,${y0}px) scale(.5)` }, { transform: `translate(${(x0 + x1) / 2}px,${Math.min(y0, y1) - 120}px) rotate(180deg) scale(.3)` }, { transform: `translate(${x1}px,${y1}px) rotate(360deg) scale(.08)` }], { duration: 900, easing: 'cubic-bezier(.5,0,.3,1)' });
+            a.onfinish = () => { f.remove(); const b = $('#sc'); b.classList.add('bump'); setTimeout(() => b.classList.remove('bump'), 300) }
+        }
+        function shelfUI() { $('#sc').textContent = shelf.size; $('#sd').innerHTML = shelf.size ? [...shelf].map(i => `<button data-g="${i}"><i style="background:${colOf(P[i])[0]}"></i><span>${P[i].t.split(':')[0]}</span></button>`).join('') : '<div class="no">Nothing saved yet. Open a paper and add it.</div>' }
+        const bib = p => `@inproceedings{${p.a[0].split(' ').pop().toLowerCase()}${p.y}${p.t.split(/\W+/).find(w => w.length > 3).toLowerCase()},\n  title = {${p.t}},\n  author = {${p.a.join(' and ')}${p.etal ? ' and others' : ''}},\n  booktitle = {${p.v}},\n  year = {${p.y}}${p.ar ? `,\n  eprint = {${p.ar}},\n  archivePrefix = {arXiv}` : ''}\n}`;
+        const ini = n => { const s = n.split(' '); return s.slice(0, -1).map(x => x[0] + '.').join(' ') };
+        const fm = { BibTeX: p => bib(p), APA: p => p.a.map(n => n.split(' ').pop() + ', ' + ini(n)).join(', ') + (p.etal ? ', et al.' : '') + ` (${p.y}). ${p.t}. ${p.v}.`, IEEE: p => p.a.map(n => ini(n) + ' ' + n.split(' ').pop()).join(', ') + (p.etal ? ', et al.' : '') + `, “${p.t},” ${p.v}, ${p.y}.` };
+        function modal(h) { $('#mb').innerHTML = h; $('#modal').classList.add('on') }
+        function cite(i, f = 'BibTeX') { modal(`<h3>Cite this paper</h3><div class="row">${Object.keys(fm).map(k => `<button class="pill" data-f="${k}" style="${k == f ? 'background:var(--ink);color:var(--paper)' : ''}">${k}</button>`).join('')}</div><textarea id="ta" readonly>${fm[f](P[i])}</textarea><div class="row"><button class="btn p" id="cp">Copy</button><button class="btn o" data-x>Close</button></div>`); $('#mb').dataset.i = i }
+        function copy() { const ta = $('#ta'); ta.select(); try { navigator.clipboard.writeText(ta.value).catch(() => document.execCommand('copy')) } catch (e) { document.execCommand('copy') } toast('Copied') }
+        function addForm() { modal(`<h3>Add a paper</h3><label>Title<input id="f_t"></label><label>Authors, separated by commas<input id="f_a"></label><div class="g2"><label>Year<input id="f_y" type="number" value="2025"></label><label>Venue<input id="f_v" placeholder="e.g. NeurIPS"></label></div><div class="g2"><label>Topic<select id="f_c">${[...new Set(P.map(p => p.c))].map(c => `<option>${c}</option>`).join('')}</select></label><label>DOI or arXiv ID<input id="f_d"></label></div><label>Keywords, separated by commas<input id="f_k"></label><label>Abstract<input id="f_b"></label><label>Cites (hold Ctrl or Cmd for several)<select id="f_r" multiple size="4">${P.map((p, i) => `<option value="${i}">${p.t}</option>`).join('')}</select></label><div class="row"><button class="btn p" id="f_s">Save paper</button><button class="btn o" data-x>Cancel</button></div>`) }
+        function save() {
+            const t0 = $('#f_t').value.trim(), au = $('#f_a').value.split(',').map(s => s.trim()).filter(Boolean); if (!t0 || !au.length) { toast('Add a title and at least one author'); return }
+            P.push({ t: t0, a: au, v: $('#f_v').value.trim() || 'Preprint', y: +$('#f_y').value || 2025, c: $('#f_c').value, k: $('#f_k').value.split(',').map(s => s.trim()).filter(Boolean), ar: $('#f_d').value.trim(), ab: $('#f_b').value.trim() || 'No abstract yet.', cites: [...$('#f_r').selectedOptions].map(o => +o.value), st: 0, r: 0 });
+            make(P.length - 1); edges(); chips(); refresh(); persist(); $('#modal').classList.remove('on'); toast('Paper added')
+        }
+        // events
+        const stage = $('#stage');
+        stage.addEventListener('pointerdown', e => {
+            cx = e.clientX; cy = e.clientY; const el = e.target.closest('.book'); if (fi >= 0) { if (!el) closeFocus(); return }
+            drag = el ? { i: +el.dataset.i, lx: cx, ly: cy, vx: 0, vy: 0, moved: 0, ox: B[+el.dataset.i].p.x - cx, oy: B[+el.dataset.i].p.y - cy, sx: cx, sy: cy } : { i: -1, lx: cx, moved: 0, vx: 0, vy: 0 }; stage.setPointerCapture(e.pointerId)
+        });
+        addEventListener('pointermove', e => {
+            mx = e.clientX / W; my = e.clientY / H; cx = e.clientX; cy = e.clientY; const tp = $('#tip');
+            if (drag) { const dx = e.clientX - drag.lx, dy = e.clientY - (drag.ly || e.clientY); drag.vx = drag.vx * .6 + dx * .4; drag.vy = drag.vy * .6 + dy * .4; drag.lx = e.clientX; drag.ly = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy); if (drag.i < 0) phaseV += dx * .0004; tp.style.opacity = 0; return }
+            const el = e.target.closest && e.target.closest('.book'); hover = el && fi < 0 ? +el.dataset.i : -1;
+            if (hover >= 0) { tp.innerHTML = `${P[hover].t.split(':')[0]}<small>${P[hover].a[0]}</small>`; tp.style.opacity = 1; tp.style.left = cx + 16 + 'px'; tp.style.top = cy + 16 + 'px' } else tp.style.opacity = 0
+        });
+        addEventListener('pointerup', () => { if (!drag) return; const d = drag; drag = null; if (d.i >= 0) { if (d.moved < 6) openFocus(d.i); else { B[d.i].v.x = d.vx * 60; B[d.i].v.y = d.vy * 60; toast(['Nice throw.', 'It always comes back.', 'Gravity: optional.'][Math.floor(Math.random() * 3)]) } } });
+        stage.addEventListener('wheel', e => { if (fi < 0) phaseV += e.deltaY * .00009 }, { passive: true });
+        $('#cta').onclick = () => setMode(mode == 'orbit' ? 'grid' : 'orbit');
+        $('#seg').onclick = e => { const m = e.target.dataset.m; if (m && m != mode) { closeFocus(); setMode(m) } };
+        $('#chips').onclick = e => { const c = e.target.closest('button')?.dataset.c; if (c) { cat = cat == c ? null : c; refresh(); searchCatalog($('#q').value) } };
+        $('#mini').onclick = () => { B.forEach(b => { b.tilt = (Math.random() - .5) * 36; b.v.rz += 400; b.v.z += 500 }); toast('Shelf shuffled') };
+        setInterval(() => { const m = $('#mini'); m.classList.add('fl'); setTimeout(() => { m.style.background = colOf(P[Math.floor(Math.random() * P.length)])[0]; m.classList.remove('fl') }, 230) }, 2600);
+        $('#q').addEventListener('input', e => { q = norm(e.target.value.trim()); sel = 0; if (!appReady) return; refresh(); searchCatalog(e.target.value) });
+        $('#q').addEventListener('keydown', e => { if (e.key == 'ArrowDown') { sel = Math.min(sel + 1, ddL.length - 1); dd(); e.preventDefault() } else if (e.key == 'ArrowUp') { sel = Math.max(sel - 1, 0); dd(); e.preventDefault() } else if (e.key == 'Enter' && ddL.length) goto(ddL[sel]); else if (e.key == 'Escape') e.target.blur() });
+        $('#dd').onclick = e => { const button = e.target.closest('button'); if (!button) return; if (button.dataset.catalog !== undefined) addCatalogPaper(+button.dataset.catalog); else if (button.dataset.i !== undefined) goto(+button.dataset.i) };
+        $('#shelfBtn').onclick = () => $('#sd').classList.toggle('on');
+        $('#sd').onclick = e => { const g = e.target.closest('button')?.dataset.g; if (g) { $('#sd').classList.remove('on'); goto(+g) } };
+        $('#close').onclick = closeFocus; $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1);
+        $('#panel').onclick = e => {
+            const d = e.target.closest('button'); if (!d) return; const p = P[fi];
+            if (d.dataset.g) goto(+d.dataset.g); else if (d.dataset.k) { closeFocus(); $('#q').value = d.dataset.k; q = norm(d.dataset.k); refresh() }
+            else if (d.dataset.r) { p.r = p.r == +d.dataset.r ? 0 : +d.dataset.r; persist(); panel() }
+            else if (d.id == 'rd') { sample = sample ? 0 : 1; fT = t - 1; panel() }
+            else if (d.id == 'stb') { p.st = (p.st + 1) % 3; persist(); panel(); toast('Marked ' + ST[p.st].toLowerCase()) }
+            else if (d.id == 'ad') { if (shelf.has(fi)) shelf.delete(fi); else { shelf.add(fi); fly(fi) } persist(); shelfUI(); panel() }
+            else if (d.id == 'ct') cite(fi)
+            else if (d.id == 'pdf') openPaper(fi)
+        };
+        $('#mb').onclick = e => { const d = e.target.closest('button'); if (!d) return; if (d.dataset.x !== undefined) $('#modal').classList.remove('on'); else if (d.dataset.f) cite(+$('#mb').dataset.i, d.dataset.f); else if (d.id == 'cp') copy(); else if (d.id == 'f_s') save() };
+        $('#modal').onclick = e => { if (e.target.id == 'modal') e.target.classList.remove('on') };
+        $('#addB').onclick = addForm;
+        $('#expB').onclick = () => { modal(`<h3>Export library</h3><textarea id="ta" readonly style="min-height:260px">${P.map(bib).join('\n\n')}</textarea><div class="row"><button class="btn p" id="cp">Copy BibTeX</button><button class="btn o" data-x>Close</button></div>`) };
+        addEventListener('keydown', e => {
+            const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+            if (e.key == '/' && !typing) { e.preventDefault(); $('#q').focus() } else if (e.key == 'Escape') { if ($('#modal').classList.contains('on')) $('#modal').classList.remove('on'); else closeFocus() } else if (fi >= 0 && !typing) { if (e.key == 'ArrowRight') step(1); if (e.key == 'ArrowLeft') step(-1) }
+        });
+        addEventListener('resize', resize);
+        async function boot() {
+            try {
+                const response = await fetch('/api/state');
+                if (response.ok) {
+                    const saved = await response.json();
+                    if (saved.papers && saved.papers.length) {
+                        P.splice(0, P.length, ...saved.papers);
+                        (saved.shelf || []).forEach(i => shelf.add(i));
+                    } else persist();
+                }
+            } catch (error) { toast('Backend unavailable; dataset search will not work') }
+            try {
+                const response = await fetch('/api/catalog/counts');
+                if (response.ok) catalogCounts = (await response.json()).counts || {};
+            } catch (error) { /* Keep the built-in topic totals when no catalog is loaded. */ }
+            resize(); P.forEach((p, i) => make(i)); edges(); chips(); shelfUI();
+            appReady = true;
+            if ($('#q').value.trim()) { q = norm($('#q').value.trim()); refresh(); searchCatalog($('#q').value) }
+            $('#mini').style.background = colOf(P[0])[0]; requestAnimationFrame(tick);
+        }
+        boot();
+    </script>
+</body>
+
+</html>
