@@ -2,6 +2,8 @@
 **PaperTrail** is a research paper and citation management system built with Python and MySQL. It organizes papers, authors, journals, and keywords in a relational database and tracks citations between papers. Users can search and filter their library, explore references and cited-by lists, view citation graphs, and export BibTeX or APA citations. 
 # Marginalia
 
+# Marginalia
+
 **A reading library that keeps every citation connected.**
 
 Marginalia is a research paper and citation manager. Papers are presented as interactive 3D hardcover books that you can drag, throw and open, then explore through authors, venues, keywords, references and cited-by links. A lightweight Python backend persists your library in SQLite using only the standard library, so there is nothing to install beyond Python itself.
@@ -294,4 +296,4 @@ Returns `{"pdf": null, "paper": null}` when nothing matches, when the request ti
 
 ## License
 
-No license has been specified yet. Add a `LICENSE` file (for example MIT) before distributing or accepting contributions.
+Released under the [MIT License](LICENSE).
