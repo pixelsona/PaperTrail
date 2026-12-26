@@ -204,7 +204,7 @@ Press `Ctrl+C` to stop the server. On future visits, run `python server.py` from
 Run the importer from the project directory, replacing the ZIP path if necessary.
 
 ```powershell
-python import_arxiv.py "C:\Users\Sona\Downloads\archive.zip"
+python import_arxiv.py "$HOME\Downloads\archive.zip"
 ```
 
 The importer reads JSONL metadata directly from the ZIP, creates `marginalia.sqlite3`, and builds the full-text search index. It stores metadata and arXiv IDs, not PDF files. PDF access requires an internet connection.
