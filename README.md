@@ -125,6 +125,63 @@ If the catalog has not been imported, follow the import instructions below first
 
 ---
 
+## Set Up From GitHub on Windows
+
+### 1. Install prerequisites
+
+Install Python 3.8 or newer with SQLite FTS5 support and Git. Open PowerShell and check the installations.
+
+```powershell
+python --version
+git --version
+```
+
+If Python is available through the Windows launcher, use `py` instead of `python` in the commands below.
+
+### 2. Clone the repository
+
+Copy the HTTPS URL from the GitHub repository's **Code** button, then run these commands. Paste the URL when prompted.
+
+```powershell
+cd "$HOME\Documents"
+$repoUrl = Read-Host "Paste the GitHub repository HTTPS URL"
+git clone $repoUrl PaperTrail
+cd PaperTrail
+Get-ChildItem
+```
+
+Run the remaining commands from the folder containing `index.html`, `server.py`, and `import_arxiv.py`.
+
+### 3. Download the dataset
+
+Download the metadata ZIP from the [Cornell University arXiv dataset on Kaggle](https://www.kaggle.com/datasets/Cornell-University/arxiv). Kaggle may require sign-in. Keep the ZIP compressed. The importer expects a JSONL metadata file inside it, such as `arxiv-metadata-oai-snapshot.json`.
+
+Save the ZIP in Downloads as `archive.zip`, or substitute its actual path in the next command. Allow several gigabytes of free disk space for the database and index.
+
+### 4. Create the local database
+
+```powershell
+python import_arxiv.py "$HOME\Downloads\archive.zip"
+```
+
+Wait for the `Ready` message. The importer creates `marginalia.sqlite3` beside the scripts. The server uses that file by default. No separate database server is required.
+
+Run the importer once. If the database is already populated, skip this step. Running it again replaces the arXiv catalog.
+
+### 5. Start the website
+
+```powershell
+python server.py
+```
+
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765) in your browser. Keep PowerShell running while using the site. Search for a paper, select a result, and use the PDF action to open it.
+
+Press `Ctrl+C` to stop the server. On future visits, run `python server.py` from the project folder. You do not need to import the dataset again.
+
+---
+
+
+
 ## Usage
 
 | Action | How |
